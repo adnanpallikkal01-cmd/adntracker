@@ -13,6 +13,7 @@ export async function fireNotification(title, body, tag = 'app-notif') {
         tag,
         renotify: true,
         silent: false,
+        vibrate: [200, 100, 200],
       })
       return
     } catch {
@@ -95,18 +96,28 @@ function isWithinWaterQuietHours(settings) {
     : nowMinutes >= startMinutes && nowMinutes < endMinutes
 }
 
+/**
+ * Water reminder — fires a local notification every intervalMinutes.
+ * Uses a window-based approach (tracks last fire time) so any interval works,
+ * not just exact divisors of 60.
+ */
 export function useWaterReminder(settings) {
+  const lastFiredRef = useRef(0)
   useEffect(() => {
     const enabled = settings?.waterReminderEnabled ?? false
     if (!enabled || !('Notification' in window)) return
-    const intervalMinutes = Math.max(5, Number(settings?.waterReminderIntervalMinutes || 15))
+    const intervalMinutes = Math.max(5, Number(settings?.waterReminderIntervalMinutes || 30))
+    const intervalMs = intervalMinutes * 60 * 1000
     const fire = () => {
       if (isWithinWaterQuietHours(settings)) return
+      const now = Date.now()
+      if (now - lastFiredRef.current < intervalMs) return
+      lastFiredRef.current = now
       fireNotification('💧 Time to Drink Water!', 'Stay hydrated — have a glass of water now! 🥤', 'water-reminder')
     }
-    // Do not wake the user during configured night hours.
     fire()
-    const interval = setInterval(fire, intervalMinutes * 60 * 1000)
+    // Poll every 60s to check if interval has elapsed — avoids setTimeout drift
+    const interval = setInterval(fire, 60_000)
     return () => clearInterval(interval)
   }, [settings?.waterReminderEnabled, settings?.waterReminderIntervalMinutes, settings?.waterReminderNightPauseEnabled, settings?.waterReminderNightStart, settings?.waterReminderNightEnd])
 }
@@ -136,3 +147,71 @@ export function useStudyReminderScheduler(scheduleItems, dispatch) {
     return () => clearInterval(interval)
   }, [scheduleItems, dispatch])
 }
+
+/**
+ * Loan / borrow-lend foreground reminder.
+ * Fires a local notification when a loan's return date+time is reached (app open).
+ */
+export function useLoanReminder(loans) {
+  const handledRef = useRef({})
+  useEffect(() => {
+    if (!Array.isArray(loans) || !('Notification' in window) || Notification.permission !== 'granted') return
+    const check = () => {
+      const now = Date.now()
+      const todayKey = new Date().toDateString()
+      // Reset fired-today keys on day change
+      if (handledRef.current._day !== todayKey) handledRef.current = { _day: todayKey }
+      loans.forEach(loan => {
+        if (!loan?.id || loan.returned || !loan.reminderEnabled || !loan.returnDate || !loan.returnTime) return
+        const reminderMs = new Date(`${loan.returnDate}T${loan.returnTime}`).getTime()
+        const key = `loan:${loan.id}:${loan.returnDate}:${loan.returnTime}`
+        const diff = now - reminderMs
+        // Fire if within a 5-minute window after the reminder time
+        if (diff >= 0 && diff <= 5 * 60 * 1000 && !handledRef.current[key]) {
+          handledRef.current[key] = true
+          const verb = loan.direction === 'borrowed' ? `Return money to ${loan.person}` : `Follow up with ${loan.person}`
+          const amount = loan.remainingAmount ?? ((Number(loan.amount) || 0) - (Number(loan.repaidAmount) || 0))
+          fireNotification(`💰 ${verb}`, `Amount: ₹${Number(amount).toLocaleString()}`, `loan-${loan.id}`)
+        }
+      })
+    }
+    check()
+    const interval = setInterval(check, 30_000)
+    return () => clearInterval(interval)
+  }, [loans])
+}
+
+/**
+ * Calendar event foreground reminder.
+ * Fires a local notification when a calendar event's date+time is reached (app open).
+ */
+export function useCalendarReminder(events) {
+  const handledRef = useRef({})
+  useEffect(() => {
+    if (!Array.isArray(events) || !('Notification' in window) || Notification.permission !== 'granted') return
+    const check = () => {
+      const now = Date.now()
+      const todayKey = new Date().toDateString()
+      if (handledRef.current._day !== todayKey) handledRef.current = { _day: todayKey }
+      const todayStr = new Date().toISOString().slice(0, 10)
+      events.forEach(event => {
+        if (!event?.id || !event.reminderEnabled || !event.date || !event.time) return
+        // Support repeat-annually events
+        const eventDate = event.repeatAnnually
+          ? `${todayStr.slice(0, 4)}-${event.date.slice(5, 10)}`
+          : event.date
+        const reminderMs = new Date(`${eventDate}T${event.time}`).getTime()
+        const key = `cal:${event.id}:${eventDate}:${event.time}`
+        const diff = now - reminderMs
+        if (diff >= 0 && diff <= 5 * 60 * 1000 && !handledRef.current[key]) {
+          handledRef.current[key] = true
+          fireNotification(`📅 ${event.title || 'Event'}`, event.notes || `${event.type || 'Event'} reminder`, `calendar-${event.id}`)
+        }
+      })
+    }
+    check()
+    const interval = setInterval(check, 30_000)
+    return () => clearInterval(interval)
+  }, [events])
+}
+

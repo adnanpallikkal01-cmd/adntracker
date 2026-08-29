@@ -25,6 +25,8 @@ self.addEventListener('push', event => {
     tag: data.tag || 'adn-tracker-reminder',
     renotify: Boolean(data.renotify ?? true),
     requireInteraction: Boolean(data.requireInteraction ?? false),
+    silent: false,
+    vibrate: [200, 100, 200, 100, 200],
     data: { url: data.url || '/' },
   }
   event.waitUntil(self.registration.showNotification(title, options))

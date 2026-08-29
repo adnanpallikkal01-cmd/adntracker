@@ -334,7 +334,7 @@ async function runReminderScheduler() {
       // Water reminders. Interval is configurable from Profile. Night pause prevents
       // hydration notifications from waking the user (default: 10:00 PM–6:00 AM).
       if (settings.waterReminderEnabled || settings.notifications?.water === true) {
-        const interval = Math.max(5, Number(settings.waterReminderIntervalMinutes || 15))
+        const interval = Math.max(5, Number(settings.waterReminderIntervalMinutes || 30))
         const minuteOfDay = Number(local.hour) * 60 + Number(local.minute)
         const nightPause = settings.waterReminderNightPauseEnabled ?? true
         const inNightPause = nightPause && isWithinQuietHours(
@@ -343,8 +343,14 @@ async function runReminderScheduler() {
           settings.waterReminderNightStart || '22:00',
           settings.waterReminderNightEnd || '06:00'
         )
-        if (!inNightPause && minuteOfDay % interval === 0) {
-          await sendReminder(record.userId, `water:${today}:${Math.floor(minuteOfDay / interval)}`, {
+        // Use window-based check: fire if current minute is an exact multiple of
+        // interval OR within a 1-minute window (handles server polling delays).
+        const windowMinutes = 1
+        const slot = Math.floor(minuteOfDay / interval)
+        const slotStart = slot * interval
+        const inWindow = minuteOfDay >= slotStart && minuteOfDay < slotStart + windowMinutes
+        if (!inNightPause && inWindow) {
+          await sendReminder(record.userId, `water:${today}:${slot}`, {
             title: '💧 Time to Drink Water!',
             body: 'Stay hydrated — have a glass of water now! 🥤',
             tag: 'water-reminder',

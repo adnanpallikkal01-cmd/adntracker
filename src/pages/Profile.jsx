@@ -407,10 +407,14 @@ export default function Profile() {
             step={250}
           />
         </Row>
-        <Row label="Water reminder interval" subtitle={`Remind me every ${settings.waterReminderIntervalMinutes || 15} minutes`}>
-          <select value={settings.waterReminderIntervalMinutes || 15} onChange={e => update('waterReminderIntervalMinutes', Number(e.target.value))} className="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
-            {[15,30,45,60,90,120].map(m => <option key={m} value={m}>{m} minutes</option>)}
-          </select>
+        <Row label="Water reminder interval" subtitle={`Remind me every ${settings.waterReminderIntervalMinutes || 30} minutes`}>
+          <NumberInput
+            value={settings.waterReminderIntervalMinutes || 30}
+            onChange={v => update('waterReminderIntervalMinutes', Math.max(5, v))}
+            min={5}
+            max={240}
+            step={5}
+          />
         </Row>
         <Row label="Stop water reminders at night" subtitle="Pause hydration notifications while you sleep">
           <Toggle

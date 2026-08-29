@@ -13,6 +13,8 @@ import {
   useWaterReminder,
   requestNotificationPermission,
   useStudyReminderScheduler,
+  useLoanReminder,
+  useCalendarReminder,
   enableBackgroundNotifications,
 } from './hooks/usePrayerReminders.js'
 
@@ -94,6 +96,8 @@ function AppShell() {
   )
   useWaterReminder(state.settings)
   useStudyReminderScheduler(state.studyScheduled || [], dispatch)
+  useLoanReminder(state.loans || [])
+  useCalendarReminder(state.calendarEvents || [])
 
   React.useEffect(() => {
     if (typeof window === 'undefined' || !('Notification' in window)) return
